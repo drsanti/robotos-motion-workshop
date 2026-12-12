@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any, Optional
 
 import requests
@@ -11,9 +12,10 @@ from .models import ArmJoints, DronePose
 
 class StudioSimClient:
     """Drives RobotOS Studio's 3D Robotics workspace via `studio-host` HTTP APIs:
-    - `POST /scene` — scene commands (drone, arm, camera, obstacles)
-    - `POST /cmd`   — direct motion/velocity/stop commands
-    - `GET  /state` — current scene & telemetry snapshot
+    - `POST /robotics/scene`     — scene/autopilot/arm target commands
+    - `POST /robotics/cmd`       — direct velocity/stop commands (`vx_mps`, `vy_mps`, `vz_mps`, `yaw_rate_rps`)
+    - `GET  /robotics/state`     — current scene & telemetry snapshot
+    - `GET  /robotics/telemetry` — live pose & kinematics telemetry
     """
 
     def __init__(
@@ -42,6 +44,20 @@ class StudioSimClient:
         r.raise_for_status()
         return r.json()
 
+    def get_telemetry(self) -> dict[str, Any]:
+        if self.demo:
+            return {
+                "ok": True,
+                "demo": True,
+                "telemetry": {
+                    "kind": "drone",
+                    "pose": {"x_m": self.drone.x, "y_m": self.drone.z, "z_m": self.drone.y, "yaw_rad": math.radians(self.drone.yaw_deg)},
+                },
+            }
+        r = self._http.get(f"{self.host_url}/robotics/telemetry", timeout=self.timeout)
+        r.raise_for_status()
+        return r.json()
+
     def post_scene(self, payload: dict[str, Any]) -> dict[str, Any]:
         if self.demo:
             return {"ok": True, "demo": True, "forwarded": payload}
@@ -56,14 +72,14 @@ class StudioSimClient:
         r.raise_for_status()
         return r.json()
 
-    # --- 3D Drone Controls ---
+    # --- 3D Drone Controls (RobotOS Studio Y-up: x_m=right, y_m=altitude, z_m=forward) ---
 
     def drone_takeoff(self, altitude_m: float = 1.5, drone_id: str = "drone-1") -> dict[str, Any]:
         self.drone.armed = True
         self.drone.flying = True
         self.drone.z = max(0.2, min(4.5, altitude_m))
         return self.post_scene(
-            {"target": "drone", "id": drone_id, "action": "takeoff", "altitude": self.drone.z}
+            {"kind": "drone", "stop": False, "paused": False, "droneTask": "takeoff"}
         )
 
     def drone_move_to(
@@ -74,16 +90,22 @@ class StudioSimClient:
         yaw_deg: Optional[float] = None,
         drone_id: str = "drone-1",
     ) -> dict[str, Any]:
-        self.drone.x, self.drone.y, self.drone.z = float(x), float(y), max(0.0, float(z))
+        """Fly the 3D drone smoothly to (x, y, z_alt) using Studio's built-in RTH autopilot."""
+        self.drone.x, self.drone.y, self.drone.z = float(x), float(y), max(0.2, float(z))
         if yaw_deg is not None:
             self.drone.yaw_deg = float(yaw_deg)
         return self.post_scene(
             {
-                "target": "drone",
-                "id": drone_id,
-                "action": "move_to",
-                "position": [self.drone.x, self.drone.y, self.drone.z],
-                "yawDeg": self.drone.yaw_deg,
+                "kind": "drone",
+                "stop": False,
+                "paused": False,
+                "droneHome": {
+                    "x_m": self.drone.x,
+                    "y_m": self.drone.z,  # Studio Y is altitude
+                    "z_m": self.drone.y,  # Studio Z is forward/back
+                    "yaw_rad": math.radians(self.drone.yaw_deg),
+                },
+                "droneTask": "rth",
             }
         )
 
@@ -95,21 +117,24 @@ class StudioSimClient:
         yaw_rate: float = 0.0,
         drone_id: str = "drone-1",
     ) -> dict[str, Any]:
+        """Send live velocity command: vx (right/left), vy (forward/back), vz (up/down), yaw_rate (rad/s)."""
         return self.post_cmd(
             {
-                "target": "drone",
-                "id": drone_id,
-                "vx": float(vx),
-                "vy": float(vy),
-                "vz": float(vz),
-                "yawRate": float(yaw_rate),
+                "vx_mps": float(vx),
+                "vy_mps": float(vz),  # Studio vy_mps is vertical altitude velocity
+                "vz_mps": float(vy),  # Studio vz_mps is forward/back velocity
+                "yaw_rate_rps": float(yaw_rate),
+                "autoExternal": True,
             }
         )
+
+    def drone_hover(self) -> dict[str, Any]:
+        return self.post_scene({"kind": "drone", "droneTask": "hover"})
 
     def drone_land(self, drone_id: str = "drone-1") -> dict[str, Any]:
         self.drone.z = 0.0
         self.drone.flying = False
-        return self.post_scene({"target": "drone", "id": drone_id, "action": "land"})
+        return self.post_scene({"kind": "drone", "droneTask": "land"})
 
     def emergency_stop(self) -> dict[str, Any]:
         self.drone.flying = False
@@ -129,11 +154,10 @@ class StudioSimClient:
         )
         return self.post_scene(
             {
-                "target": "arm",
-                "id": arm_id,
-                "action": "set_joints",
-                "jointsDeg": self.arm.as_list(),
-                "gripper": self.arm.gripper,
+                "kind": "robot_arm",
+                "stop": False,
+                "paused": False,
+                "armTargetRad": [round(math.radians(deg), 4) for deg in self.arm.as_list()],
             }
         )
 
@@ -145,20 +169,22 @@ class StudioSimClient:
         gripper: Optional[float] = None,
         arm_id: str = "arm-1",
     ) -> dict[str, Any]:
+        """Approximate 6-DOF inverse kinematics mapping (x, y, z) -> armTargetRad for Studio 3D Arm."""
         if gripper is not None:
             self.arm.gripper = max(0.0, min(1.0, float(gripper)))
-        return self.post_scene(
-            {
-                "target": "arm",
-                "id": arm_id,
-                "action": "move_pose",
-                "position": [float(x), float(y), float(z)],
-                "gripper": self.arm.gripper,
-            }
-        )
+        j1 = math.degrees(math.atan2(y, max(0.05, x)))
+        reach = math.hypot(x, y)
+        j2 = max(-80.0, min(60.0, -35.0 + (reach - 0.35) * 90.0))
+        j3 = max(-90.0, min(110.0, 75.0 - (z - 0.16) * 140.0))
+        j5 = -(j2 + j3) * 0.5
+        joints = ArmJoints(j1=j1, j2=j2, j3=j3, j4=0.0, j5=j5, j6=0.0, gripper=self.arm.gripper)
+        return self.arm_set_joints(joints, arm_id=arm_id)
 
     def arm_grip(self, open_amount: float, arm_id: str = "arm-1") -> dict[str, Any]:
         self.arm.gripper = max(0.0, min(1.0, float(open_amount)))
         return self.post_scene(
-            {"target": "arm", "id": arm_id, "action": "gripper", "value": self.arm.gripper}
+            {
+                "kind": "robot_arm",
+                "gripper": self.arm.gripper,
+            }
         )

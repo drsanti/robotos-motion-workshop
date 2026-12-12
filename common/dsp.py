@@ -22,7 +22,9 @@ def compute_tilt_deg(
         ax = float(ax_or_sample)  # type: ignore[arg-type]
         ay_f = float(ay)
         az_f = float(az)
-    roll = math.degrees(math.atan2(ay_f, az_f if abs(az_f) > 1e-6 else 1e-6))
+    # Use |az| so boards whose Z-axis points down at rest (e.g. ws28p az ≈ -9.81) read ~0° roll when flat
+    az_ref = abs(az_f) if abs(az_f) > 1e-6 else 1e-6
+    roll = math.degrees(math.atan2(ay_f, az_ref))
     pitch = math.degrees(math.atan2(-ax, math.sqrt(ay_f * ay_f + az_f * az_f) + 1e-9))
     return pitch, roll
 
