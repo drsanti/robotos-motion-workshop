@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import time
 
 from common.board_client import Ws28pBoardClient
 from common.dsp import compute_tilt_deg
@@ -31,6 +32,7 @@ class DroneFlightController:
         self.sim = sim
         self.limits = SafetyLimits()
         self.telemetry = FlightTelemetry()
+        self._last_vel_tx: float = 0.0
 
     def tilt_to_velocity(
         self,
@@ -59,9 +61,23 @@ class DroneFlightController:
 
     def goto(self, x: float, y: float, z: float) -> None:
         z_safe = max(0.3, min(self.limits.max_drone_alt_m, z))
+        self.telemetry.armed = True
+        self.telemetry.flying = True
         self.sim.drone_move_to(x, y, z_safe)
         self.telemetry.x, self.telemetry.y, self.telemetry.z = x, y, z_safe
         self.telemetry.status = f"WAYPOINT ({x:.1f}, {y:.1f}, {z_safe:.1f})"
+
+    def set_tilt_mode(self, enabled: bool) -> None:
+        self.telemetry.tilt_mode = enabled
+        if enabled:
+            self.telemetry.armed = True
+            self.telemetry.flying = True
+            self.telemetry.status = "IMU TILT-TO-FLY ACTIVE — Tilt ws28p board!"
+        else:
+            self.telemetry.vx = 0.0
+            self.telemetry.vy = 0.0
+            self.sim.drone_velocity(0.0, 0.0, 0.0)
+            self.telemetry.status = "HOVER (Tilt-to-Fly paused)"
 
     def land(self) -> None:
         self.sim.drone_land()
@@ -85,10 +101,16 @@ class DroneFlightController:
         pitch, roll = compute_tilt_deg(sample)
         self.telemetry.pitch_deg = pitch
         self.telemetry.roll_deg = roll
-        if self.telemetry.flying and self.telemetry.tilt_mode:
+        if self.telemetry.tilt_mode:
             vx, vy = self.tilt_to_velocity(pitch, roll)
             self.telemetry.vx, self.telemetry.vy = vx, vy
-            self.sim.drone_velocity(vx, vy, 0.0)
+            now = time.monotonic()
+            if (now - self._last_vel_tx) >= 0.06:
+                self._last_vel_tx = now
+                try:
+                    self.sim.drone_velocity(vx, vy, 0.0)
+                except Exception:
+                    pass
 
     def on_button(self, event: ButtonEvent) -> None:
         if not event.pressed:

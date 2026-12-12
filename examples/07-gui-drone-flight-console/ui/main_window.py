@@ -70,9 +70,17 @@ class DroneConsoleWindow(QMainWindow):
         self._timer.start(80)
 
     def _toggle_tilt(self, checked: bool) -> None:
-        self.controller.telemetry.tilt_mode = checked
+        self.controller.set_tilt_mode(checked)
 
     def _refresh(self) -> None:
+        try:
+            pose = (self.controller.sim.get_telemetry().get("telemetry") or {}).get("pose")
+            if isinstance(pose, dict):
+                self.controller.telemetry.x = float(pose.get("x_m", self.controller.telemetry.x))
+                self.controller.telemetry.y = float(pose.get("z_m", self.controller.telemetry.y))
+                self.controller.telemetry.z = float(pose.get("y_m", self.controller.telemetry.z))
+        except Exception:
+            pass
         t = self.controller.telemetry
         self.lbl_status.setText(f"Status: {t.status}")
         self.lbl_pose.setText(f"Pose: X={t.x:.1f} Y={t.y:.1f} Z={t.z:.1f} m | Vel: Vx={t.vx:+.2f} Vy={t.vy:+.2f} m/s")
