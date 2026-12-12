@@ -37,9 +37,11 @@ def main() -> int:
     check("Unified `robotos` CLI", cli is not None, cli or "optional — add via RobotOS Studio -> Environment")
 
     host_url = "http://127.0.0.1:7421"
+    http = requests.Session()
+    http.trust_env = False
     host_ok = False
     try:
-        r = requests.get(f"{host_url}/health", timeout=1.5)
+        r = http.get(f"{host_url}/health", timeout=1.5)
         host_ok = r.status_code == 200
         check("studio-host (:7421)", host_ok, "running" if host_ok else f"HTTP {r.status_code}")
     except Exception:
@@ -47,7 +49,7 @@ def main() -> int:
 
     if host_ok:
         try:
-            r = requests.post(
+            r = http.post(
                 f"{host_url}/invoke",
                 json={"cmd": "list_ports", "args": {}},
                 timeout=2.0,
@@ -62,14 +64,14 @@ def main() -> int:
             check("USB Board (ws28p)", False, str(exc))
 
         try:
-            r = requests.get(f"{host_url}/state", timeout=1.5)
-            check("3D Robotics Bridge", r.status_code == 200, "ready (/scene, /cmd, /state)")
+            r = http.get(f"{host_url}/robotics/state", timeout=1.5)
+            check("3D Robotics Bridge", r.status_code == 200, "ready (/robotics/scene, /cmd, /state)")
         except Exception as exc:
             check("3D Robotics Bridge", False, str(exc))
 
     print("=" * 68)
     if all_ok:
-        print("Environment packages look ready! Run any lab with `--demo` or live with RobotOS Studio.")
+        print("Environment packages look ready! Run `./run.sh` (macOS) or `.\\run.ps1` (Windows).")
     else:
         print("Some Python packages are missing. Run `./setup.sh` (macOS) or `.\\setup.ps1` (Windows).")
     return 0 if all_ok else 1

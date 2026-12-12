@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import queue
 import threading
 import time
 from typing import Callable, Optional
+from urllib.parse import urlparse
 
 import requests
 
@@ -34,6 +36,8 @@ class Ws28pBoardClient:
         self.ws_url = self.host_url.replace("http://", "ws://").replace("https://", "wss://") + "/events"
         self.demo = demo
         self.timeout = timeout
+        self._http = requests.Session()
+        self._http.trust_env = False
 
         self._running = False
         self._thread: Optional[threading.Thread] = None
@@ -49,7 +53,7 @@ class Ws28pBoardClient:
     def invoke(self, cmd: str, args: Optional[dict] = None) -> dict:
         if self.demo:
             return {"ok": True, "demo": True, "cmd": cmd, "args": args or {}}
-        resp = requests.post(
+        resp = self._http.post(
             f"{self.host_url}/invoke",
             json={"cmd": cmd, "args": args or {}},
             timeout=self.timeout,
@@ -64,10 +68,33 @@ class Ws28pBoardClient:
         if self.demo:
             return True
         try:
-            r = requests.get(f"{self.host_url}/health", timeout=1.2)
+            r = self._http.get(f"{self.host_url}/health", timeout=1.2)
             return r.status_code == 200
         except Exception:
             return False
+
+    def ensure_live_stream(self) -> None:
+        """Best-effort: ensure studio-host is connected to the board and pumping IMU/button events."""
+        if self.demo:
+            return
+        try:
+            st = self.invoke("backend_status", {})
+            if not st.get("connected"):
+                port = None
+                probed = self.invoke("probe_boards", {})
+                if isinstance(probed, list) and probed:
+                    port = probed[0].get("port")
+                if not port:
+                    ports = self.invoke("list_ports", {})
+                    if isinstance(ports, list):
+                        usb = [p for p in ports if p.get("kind") == "usb" and p.get("name")]
+                        if usb:
+                            port = usb[0]["name"]
+                if port:
+                    self.invoke("connect", {"port": port})
+            self.invoke("live_scope_start", {})
+        except Exception:
+            pass
 
     def on_imu(self, callback: Callable[[ImuSample], None]) -> None:
         self._imu_listeners.append(callback)
@@ -87,6 +114,8 @@ class Ws28pBoardClient:
         if self._running:
             return
         self._running = True
+        if not self.demo:
+            threading.Thread(target=self.ensure_live_stream, daemon=True).start()
         target = self._demo_loop if self.demo else self._ws_loop
         self._thread = threading.Thread(target=target, daemon=True)
         self._thread.start()
@@ -240,6 +269,16 @@ class Ws28pBoardClient:
         if websocket is None:
             self._demo_loop()
             return
+        parsed = urlparse(self.ws_url)
+        is_local = parsed.hostname in ("127.0.0.1", "localhost", "::1")
+        if is_local:
+            for env_key in ("NO_PROXY", "no_proxy"):
+                cur = os.environ.get(env_key, "")
+                parts = [p.strip() for p in cur.split(",") if p.strip()]
+                for host in ("127.0.0.1", "localhost", "::1"):
+                    if host not in parts:
+                        parts.append(host)
+                os.environ[env_key] = ",".join(parts)
         while self._running:
             try:
                 ws = websocket.create_connection(self.ws_url, timeout=3.0)
@@ -254,7 +293,7 @@ class Ws28pBoardClient:
                     msg = json.loads(raw)
                     ev = msg.get("event", "")
                     payload = msg.get("payload") or {}
-                    if ev in ("imu-frame", "motion-frame", "imu-sample"):
+                    if ev in ("imu-sample", "imu-frame", "motion-frame"):
                         self._emit_imu(
                             ImuSample(
                                 timestamp=time.time(),
@@ -266,12 +305,15 @@ class Ws28pBoardClient:
                                 gz=float(payload.get("gz", 0.0)),
                             )
                         )
-                    elif ev in ("button-event", "board-button"):
-                        bid = 1 if int(payload.get("button", payload.get("id", 1))) == 1 else 2
-                        pressed = bool(payload.get("pressed", True))
-                        kind = str(payload.get("kind", "down" if pressed else "up"))
+                    elif ev in ("button-edge", "button-event", "board-button"):
+                        raw_key = payload.get("key", payload.get("button", payload.get("id", 0)))
+                        key_int = int(raw_key)
+                        # studio-host button-edge uses 0-indexed keys (0=BTN1, 1=BTN2); fallback supports 1/2
+                        bid = 1 if key_int in (0, 1) and ("key" in payload and key_int == 0 or "key" not in payload and key_int == 1) else 2
+                        kind = str(payload.get("event", payload.get("kind", "down")))
                         if kind not in ("down", "up", "short", "long"):
                             kind = "short"
+                        pressed = (kind == "down") if ev == "button-edge" else bool(payload.get("pressed", kind != "up"))
                         self._emit_button(
                             ButtonEvent(
                                 timestamp=time.time(),

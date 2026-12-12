@@ -29,7 +29,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from mcp.server.fastmcp import FastMCP  # type: ignore
+try:
+    from mcp.server.mcpserver import MCPServer as _McpApp  # type: ignore  # mcp >= 2.0
+except ImportError:
+    from mcp.server.fastmcp import FastMCP as _McpApp  # type: ignore  # mcp 1.x
 
 from common.board_client import Ws28pBoardClient
 from common.dsp import compute_tilt_deg
@@ -39,7 +42,7 @@ from common.sim_client import StudioSimClient
 HOST_URL = os.environ.get("ROBOTOS_HOST_URL", "http://127.0.0.1:7421")
 DEMO_MODE = os.environ.get("ROBOTOS_DEMO", "0").lower() in ("1", "true", "yes") or "--demo" in sys.argv
 
-mcp = FastMCP("robotos-motion-workshop")
+mcp = _McpApp("robotos-motion-workshop")
 
 _limits = SafetyLimits()
 _estop_latched = False

@@ -25,6 +25,8 @@ class StudioSimClient:
         self.host_url = host_url.rstrip("/")
         self.demo = demo
         self.timeout = timeout
+        self._http = requests.Session()
+        self._http.trust_env = False
         self.drone = DronePose()
         self.arm = ArmJoints()
 
@@ -36,21 +38,21 @@ class StudioSimClient:
                 "drone": self.drone.__dict__,
                 "arm": self.arm.__dict__,
             }
-        r = requests.get(f"{self.host_url}/state", timeout=self.timeout)
+        r = self._http.get(f"{self.host_url}/robotics/state", timeout=self.timeout)
         r.raise_for_status()
         return r.json()
 
     def post_scene(self, payload: dict[str, Any]) -> dict[str, Any]:
         if self.demo:
             return {"ok": True, "demo": True, "forwarded": payload}
-        r = requests.post(f"{self.host_url}/scene", json=payload, timeout=self.timeout)
+        r = self._http.post(f"{self.host_url}/robotics/scene", json=payload, timeout=self.timeout)
         r.raise_for_status()
         return r.json()
 
     def post_cmd(self, payload: dict[str, Any]) -> dict[str, Any]:
         if self.demo:
             return {"ok": True, "demo": True, "forwarded": payload}
-        r = requests.post(f"{self.host_url}/cmd", json=payload, timeout=self.timeout)
+        r = self._http.post(f"{self.host_url}/robotics/cmd", json=payload, timeout=self.timeout)
         r.raise_for_status()
         return r.json()
 
