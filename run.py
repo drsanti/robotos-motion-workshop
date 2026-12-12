@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Cross-platform interactive & direct launcher for RobotOS Motion & Automation Workshop.
+
+Usage (macOS / Linux):
+  ./run.sh                  # Interactive menu
+  ./run.sh 4                # Run Example 04 (auto-detects live studio-host :7421 or falls back to --demo)
+  ./run.sh 7 --demo         # Force synthetic demo mode
+  ./run.sh 7 --live         # Force live RobotOS Studio connection
+  ./run.sh doctor           # Run environment & hardware diagnostics
+  ./run.sh mcp              # Start the MCP server (Claude Code, Codex, Cursor, Antigravity)
+
+Usage (Windows PowerShell):
+  .\\run.ps1
+  .\\run.ps1 4
+  .\\run.ps1 7 --demo
+  .\\run.ps1 doctor
+  .\\run.ps1 mcp
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import subprocess
+import sys
+import urllib.request
+
+ROOT = Path(__file__).resolve().parent
+DEFAULT_HOST = os.environ.get("ROBOTOS_HOST_URL", "http://127.0.0.1:7421")
+
+
+@dataclass(frozen=True)
+class ExampleEntry:
+    num: str
+    track: str
+    title: str
+    script: str
+    default_args: tuple[str, ...] = ()
+
+
+EXAMPLES: list[ExampleEntry] = [
+    ExampleEntry("01", "Track 1 · CLI & ws28p I/O", "IMU & Dual-Button Telemetry Monitor", "examples/01-cli-imu-button-monitor/cli.py"),
+    ExampleEntry("02", "Track 1 · CLI & ws28p I/O", "TFT Display & Speaker Alert Controller", "examples/02-cli-tft-speaker-control/cli.py", ("status", "--state", "ok", "--line1", "WORKSHOP READY", "--line2", "WS28P HMI OK")),
+    ExampleEntry("03", "Track 1 · CLI & ws28p I/O", "Vibration RMS & FFT Condition Monitor", "examples/03-cli-vibration-fft-diagnostics/cli.py"),
+    ExampleEntry("04", "Track 2 · PySide6 Board HMI", "Real-Time 6-Axis IMU Oscilloscope", "examples/04-gui-realtime-imu-scope/main.py"),
+    ExampleEntry("05", "Track 2 · PySide6 Board HMI", "Board HMI & Actuator Control Panel", "examples/05-gui-board-hmi-controller/main.py"),
+    ExampleEntry("06", "Track 2 · PySide6 Board HMI", "Motion DAQ & Live FFT Spectrum Analyzer", "examples/06-gui-motion-daq-analyzer/main.py"),
+    ExampleEntry("07", "Track 3 · PySide6 3D Sim GUIs", "3D Drone Flight Console & IMU Tilt-to-Fly", "examples/07-gui-drone-flight-console/main.py"),
+    ExampleEntry("08", "Track 3 · PySide6 3D Sim GUIs", "6-DOF Robot Arm Teach Pendant", "examples/08-gui-robot-arm-teach-pendant/main.py"),
+    ExampleEntry("09", "Track 3 · PySide6 3D Sim GUIs", "Closed-Loop PID Altitude Tuner", "examples/09-gui-closed-loop-pid-controller/main.py"),
+    ExampleEntry("10", "Track 4 · LLM / MCP Control", "Drone Mission Validator (MCP Track)", "examples/10-mcp-setup-and-drone-mission/mission_validator.py"),
+    ExampleEntry("11", "Track 4 · LLM / MCP Control", "6-DOF Arm 2x2 Palletizer (MCP Track)", "examples/11-mcp-robot-arm-automation/palletizer_logic.py"),
+    ExampleEntry("12", "Track 4 · LLM / MCP Control", "Capstone: HIL Safety Cell Supervisor", "examples/12-mcp-capstone-hil-safety-cell/main.py"),
+]
+
+
+def is_studio_host_reachable(host_url: str = DEFAULT_HOST) -> bool:
+    """Check if RobotOS Studio's local studio-host (:7421) is alive (bypassing system proxies)."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(f"{host_url.rstrip('/')}/health", timeout=0.6) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
+
+
+def print_menu(host_online: bool) -> None:
+    mode_badge = "LIVE (RobotOS Studio detected on :7421)" if host_online else "AUTO-DEMO (RobotOS Studio not detected — will run with --demo)"
+    print("\n============================================================")
+    print("  RobotOS Motion & Automation Workshop — Ready-to-Run Menu")
+    print("============================================================")
+    print(f"  Status: {mode_badge}\n")
+    last_track = ""
+    for ex in EXAMPLES:
+        if ex.track != last_track:
+            print(f"  {ex.track}")
+            last_track = ex.track
+        print(f"    [{ex.num}] {ex.title}")
+    print("\n  Utilities")
+    print("    [doctor] Run environment & hardware pre-flight check")
+    print("    [mcp]    Start Workshop MCP Server (stdio)")
+    print("    [q]      Quit\n")
+
+
+def find_example(token: str) -> ExampleEntry | None:
+    clean = token.strip().lstrip("0") or "0"
+    for ex in EXAMPLES:
+        if ex.num.lstrip("0") == clean or ex.num == token.strip():
+            return ex
+    return None
+
+
+def launch_target(target: str, extra_args: list[str]) -> int:
+    key = target.strip().lower()
+    if key == "doctor":
+        return subprocess.call([sys.executable, str(ROOT / "doctor.py"), *extra_args])
+
+    force_demo = "--demo" in extra_args
+    force_live = "--live" in extra_args
+    pass_args = [a for a in extra_args if a != "--live"]
+
+    host_online = is_studio_host_reachable()
+    if not force_demo and not force_live and not host_online:
+        print("[launcher] RobotOS Studio (:7421) not detected -> auto-enabling --demo mode.")
+        pass_args = ["--demo", *pass_args]
+    elif force_live and not host_online:
+        print("[launcher] Warning: --live forced, but http://127.0.0.1:7421 is not responding.")
+
+    if key == "mcp":
+        print("[launcher] Starting RobotOS Workshop MCP Server (stdio)...")
+        return subprocess.call([sys.executable, str(ROOT / "mcp" / "workshop_mcp_server.py"), *pass_args])
+
+    ex = find_example(key)
+    if ex is None:
+        print(f"[launcher] Unknown target '{target}'. Use 1..12, 'doctor', 'mcp', or '--list'.")
+        return 2
+
+    # For Example 02 (subcommand CLI), supply a sensible default status card if user didn't specify a subcommand
+    has_positional = any(not a.startswith("-") for a in pass_args)
+    if ex.default_args and not has_positional:
+        pass_args = [*pass_args, *ex.default_args]
+
+    script_path = ROOT / ex.script
+    print(f"[launcher] Running Example {ex.num}: {ex.title}")
+    print(f"[launcher] Command: {script_path.relative_to(ROOT)} {' '.join(pass_args)}\n")
+    return subprocess.call([sys.executable, str(script_path), *pass_args])
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    if args and args[0] in ("-h", "--help", "--list", "list"):
+        print_menu(is_studio_host_reachable())
+        sys.exit(0)
+
+    if args:
+        sys.exit(launch_target(args[0], args[1:]))
+
+    # Interactive mode
+    while True:
+        print_menu(is_studio_host_reachable())
+        try:
+            choice = input("Select example [01-12, doctor, mcp, q]: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+        if not choice or choice.lower() in ("q", "quit", "exit"):
+            break
+        parts = choice.split()
+        launch_target(parts[0], parts[1:])
+
+
+if __name__ == "__main__":
+    main()
