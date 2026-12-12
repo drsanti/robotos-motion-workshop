@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+import threading
+import time
 from typing import Any, Optional
 
 import requests
@@ -29,6 +31,8 @@ class StudioSimClient:
         self.timeout = timeout
         self._http = requests.Session()
         self._http.trust_env = False
+        self._wp_cancel = threading.Event()
+        self._wp_thread: Optional[threading.Thread] = None
         self.drone = DronePose()
         self.arm = ArmJoints()
 
@@ -74,13 +78,50 @@ class StudioSimClient:
 
     # --- 3D Drone Controls (RobotOS Studio Y-up: x_m=right, y_m=altitude, z_m=forward) ---
 
+    def _cancel_waypoint(self) -> None:
+        self._wp_cancel.set()
+        if self._wp_thread and self._wp_thread.is_alive():
+            self._wp_thread.join(timeout=0.5)
+        self._wp_cancel.clear()
+
+    def _fly_worker(self, tx: float, ty_fwd: float, tz_alt: float, max_s: float = 6.0) -> None:
+        """Closed-loop proportional controller driving Studio's 3D Drone to (tx, ty_fwd, tz_alt)."""
+        t0 = time.monotonic()
+        while not self._wp_cancel.is_set() and (time.monotonic() - t0) < max_s:
+            try:
+                tel = self.get_telemetry().get("telemetry") or {}
+                pose = tel.get("pose") or {}
+                cx = float(pose.get("x_m", self.drone.x))
+                cz_alt = float(pose.get("y_m", self.drone.z))
+                cy_fwd = float(pose.get("z_m", self.drone.y))
+                ex, ey, ez = tx - cx, ty_fwd - cy_fwd, tz_alt - cz_alt
+                dist = math.sqrt(ex * ex + ey * ey + ez * ez)
+                if dist < 0.08:
+                    break
+                gain = 1.6
+                vx = max(-2.0, min(2.0, ex * gain))
+                vy = max(-2.0, min(2.0, ey * gain))
+                vz = max(-1.5, min(1.5, ez * gain))
+                self.drone_velocity(vx, vy, vz, _cancel_wp=False)
+            except Exception:
+                break
+            time.sleep(0.08)
+        try:
+            self.drone_velocity(0.0, 0.0, 0.0, _cancel_wp=False)
+        except Exception:
+            pass
+
     def drone_takeoff(self, altitude_m: float = 1.5, drone_id: str = "drone-1") -> dict[str, Any]:
         self.drone.armed = True
         self.drone.flying = True
         self.drone.z = max(0.2, min(4.5, altitude_m))
-        return self.post_scene(
-            {"kind": "drone", "stop": False, "paused": False, "droneTask": "takeoff"}
-        )
+        if self.demo:
+            return {"ok": True, "demo": True, "altitude": self.drone.z}
+        self.post_scene({"kind": "drone", "stop": False, "paused": False})
+        tel = (self.get_telemetry().get("telemetry") or {}).get("pose") or {}
+        cx = float(tel.get("x_m", 0.0))
+        cy = float(tel.get("z_m", 0.0))
+        return self.drone_move_to(cx, cy, self.drone.z)
 
     def drone_move_to(
         self,
@@ -90,24 +131,20 @@ class StudioSimClient:
         yaw_deg: Optional[float] = None,
         drone_id: str = "drone-1",
     ) -> dict[str, Any]:
-        """Fly the 3D drone smoothly to (x, y, z_alt) using Studio's built-in RTH autopilot."""
-        self.drone.x, self.drone.y, self.drone.z = float(x), float(y), max(0.2, float(z))
+        """Fly the 3D drone smoothly to (x, y, z_alt) using closed-loop velocity control."""
+        self.drone.x, self.drone.y, self.drone.z = float(x), float(y), max(0.0, float(z))
         if yaw_deg is not None:
             self.drone.yaw_deg = float(yaw_deg)
-        return self.post_scene(
-            {
-                "kind": "drone",
-                "stop": False,
-                "paused": False,
-                "droneHome": {
-                    "x_m": self.drone.x,
-                    "y_m": self.drone.z,  # Studio Y is altitude
-                    "z_m": self.drone.y,  # Studio Z is forward/back
-                    "yaw_rad": math.radians(self.drone.yaw_deg),
-                },
-                "droneTask": "rth",
-            }
+        if self.demo:
+            return {"ok": True, "demo": True, "target": [self.drone.x, self.drone.y, self.drone.z]}
+        self._cancel_waypoint()
+        self._wp_thread = threading.Thread(
+            target=self._fly_worker,
+            args=(self.drone.x, self.drone.y, self.drone.z),
+            daemon=True,
         )
+        self._wp_thread.start()
+        return {"ok": True, "flying_to": [self.drone.x, self.drone.y, self.drone.z]}
 
     def drone_velocity(
         self,
@@ -116,8 +153,11 @@ class StudioSimClient:
         vz: float,
         yaw_rate: float = 0.0,
         drone_id: str = "drone-1",
+        _cancel_wp: bool = True,
     ) -> dict[str, Any]:
         """Send live velocity command: vx (right/left), vy (forward/back), vz (up/down), yaw_rate (rad/s)."""
+        if _cancel_wp:
+            self._cancel_waypoint()
         return self.post_cmd(
             {
                 "vx_mps": float(vx),
@@ -129,14 +169,21 @@ class StudioSimClient:
         )
 
     def drone_hover(self) -> dict[str, Any]:
-        return self.post_scene({"kind": "drone", "droneTask": "hover"})
+        self._cancel_waypoint()
+        return self.drone_velocity(0.0, 0.0, 0.0, _cancel_wp=False)
 
     def drone_land(self, drone_id: str = "drone-1") -> dict[str, Any]:
         self.drone.z = 0.0
         self.drone.flying = False
-        return self.post_scene({"kind": "drone", "droneTask": "land"})
+        if self.demo:
+            return {"ok": True, "demo": True, "action": "land"}
+        tel = (self.get_telemetry().get("telemetry") or {}).get("pose") or {}
+        cx = float(tel.get("x_m", 0.0))
+        cy = float(tel.get("z_m", 0.0))
+        return self.drone_move_to(cx, cy, 0.0)
 
     def emergency_stop(self) -> dict[str, Any]:
+        self._cancel_waypoint()
         self.drone.flying = False
         return self.post_cmd({"stop": True})
 
