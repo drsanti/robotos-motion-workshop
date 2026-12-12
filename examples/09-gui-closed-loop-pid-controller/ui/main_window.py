@@ -14,6 +14,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from common.plot_widget import ScaledPlotWidget
+
 
 class PidTunerWindow(QMainWindow):
     def __init__(self, controller, demo: bool = False) -> None:
@@ -45,13 +47,18 @@ class PidTunerWindow(QMainWindow):
         bar.addWidget(btn_reset)
         layout.addLayout(bar)
 
-        pg.setConfigOptions(antialias=True)
-        self.plot = pg.PlotWidget(title="Altitude Response — Setpoint (Green) · Altitude (Blue) · Effort (Red)")
-        self.plot.showGrid(x=True, y=True, alpha=0.25)
+        self.plot_widget = ScaledPlotWidget(
+            "Altitude Response — Setpoint (Green) · Altitude (Blue) · Effort (Red)",
+            y_label="m / effort",
+            default_min=-2.0,
+            default_max=4.5,
+            step=0.5,
+        )
+        self.plot = self.plot_widget.plot
         self.c_sp = self.plot.plot(pen=pg.mkPen("#4ade80", width=2))
         self.c_pv = self.plot.plot(pen=pg.mkPen("#60a5fa", width=2))
         self.c_u = self.plot.plot(pen=pg.mkPen("#f87171", width=2))
-        layout.addWidget(self.plot, stretch=1)
+        layout.addWidget(self.plot_widget, stretch=1)
 
         self.setCentralWidget(root)
         self._timer = QTimer(self)

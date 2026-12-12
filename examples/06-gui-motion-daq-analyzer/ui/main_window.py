@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from common.plot_widget import ScaledPlotWidget
+
 
 class DaqAnalyzerWindow(QMainWindow):
     def __init__(self, controller, demo: bool = False) -> None:
@@ -35,20 +37,30 @@ class DaqAnalyzerWindow(QMainWindow):
         bar.addWidget(self.lbl_status, stretch=1)
         layout.addLayout(bar)
 
-        pg.setConfigOptions(antialias=True)
-        self.time_plot = pg.PlotWidget(title="Time Domain — Acceleration X/Y/Z (m/s²)")
-        self.time_plot.showGrid(x=True, y=True, alpha=0.25)
+        self.time_widget = ScaledPlotWidget(
+            "Time Domain — Acceleration X/Y/Z (m/s²)",
+            y_label="m/s²",
+            default_min=-20.0,
+            default_max=20.0,
+            step=1.0,
+        )
+        self.time_plot = self.time_widget.plot
         self.c_ax = self.time_plot.plot(pen=pg.mkPen("#f87171", width=2))
         self.c_ay = self.time_plot.plot(pen=pg.mkPen("#4ade80", width=2))
         self.c_az = self.time_plot.plot(pen=pg.mkPen("#60a5fa", width=2))
-        layout.addWidget(self.time_plot, stretch=1)
+        layout.addWidget(self.time_widget, stretch=1)
 
-        self.fft_plot = pg.PlotWidget(title="Frequency Domain — Live FFT Spectrum (Hz)")
-        self.fft_plot.setLabel("bottom", "Frequency (Hz)")
-        self.fft_plot.setLabel("left", "Magnitude")
-        self.fft_plot.showGrid(x=True, y=True, alpha=0.25)
+        self.fft_widget = ScaledPlotWidget(
+            "Frequency Domain — Live FFT Spectrum (Hz)",
+            y_label="Magnitude",
+            x_label="Frequency (Hz)",
+            default_min=0.0,
+            default_max=5.0,
+            step=0.5,
+        )
+        self.fft_plot = self.fft_widget.plot
         self.c_fft = self.fft_plot.plot(pen=pg.mkPen("#38bdf8", width=2), fillLevel=0, brush=(56, 189, 248, 45))
-        layout.addWidget(self.fft_plot, stretch=1)
+        layout.addWidget(self.fft_widget, stretch=1)
 
         self.setCentralWidget(root)
         self._timer = QTimer(self)

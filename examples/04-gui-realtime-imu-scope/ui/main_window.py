@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from common.plot_widget import ScaledPlotWidget
+
 
 class ImuScopeWindow(QMainWindow):
     def __init__(self, controller, demo: bool = False) -> None:
@@ -38,22 +40,33 @@ class ImuScopeWindow(QMainWindow):
             bar.addWidget(w)
         layout.addLayout(bar)
 
-        # Accelerometer plot (solid RGB X/Y/Z)
-        pg.setConfigOptions(antialias=True)
-        self.accel_plot = pg.PlotWidget(title="Accelerometer (m/s²) — X (Red) · Y (Green) · Z (Blue)")
-        self.accel_plot.showGrid(x=True, y=True, alpha=0.25)
+        # Accelerometer plot (solid RGB X/Y/Z) with Auto Scale + Y Min/Max
+        self.accel_widget = ScaledPlotWidget(
+            "Accelerometer (m/s²) — X (Red) · Y (Green) · Z (Blue)",
+            y_label="m/s²",
+            default_min=-20.0,
+            default_max=20.0,
+            step=1.0,
+        )
+        self.accel_plot = self.accel_widget.plot
         self.c_ax = self.accel_plot.plot(pen=pg.mkPen("#f87171", width=2), name="X")
         self.c_ay = self.accel_plot.plot(pen=pg.mkPen("#4ade80", width=2), name="Y")
         self.c_az = self.accel_plot.plot(pen=pg.mkPen("#60a5fa", width=2), name="Z")
-        layout.addWidget(self.accel_plot, stretch=1)
+        layout.addWidget(self.accel_widget, stretch=1)
 
-        # Gyroscope plot
-        self.gyro_plot = pg.PlotWidget(title="Gyroscope (deg/s) — GX (Red) · GY (Green) · GZ (Blue)")
-        self.gyro_plot.showGrid(x=True, y=True, alpha=0.25)
+        # Gyroscope plot with Auto Scale + Y Min/Max
+        self.gyro_widget = ScaledPlotWidget(
+            "Gyroscope — GX (Red) · GY (Green) · GZ (Blue)",
+            y_label="rad/s",
+            default_min=-10.0,
+            default_max=10.0,
+            step=1.0,
+        )
+        self.gyro_plot = self.gyro_widget.plot
         self.c_gx = self.gyro_plot.plot(pen=pg.mkPen("#f87171", width=2))
         self.c_gy = self.gyro_plot.plot(pen=pg.mkPen("#4ade80", width=2))
         self.c_gz = self.gyro_plot.plot(pen=pg.mkPen("#60a5fa", width=2))
-        layout.addWidget(self.gyro_plot, stretch=1)
+        layout.addWidget(self.gyro_widget, stretch=1)
 
         self.setCentralWidget(root)
 
