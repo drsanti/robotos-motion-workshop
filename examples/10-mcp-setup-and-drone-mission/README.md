@@ -1,35 +1,80 @@
-# Lab 10 — LLM / MCP Setup & Natural-Language 3D Drone Inspection Mission
+# Example 10 — LLM / MCP Setup & Natural-Language 3D Drone Inspection Mission
 
-**Track 4: LLM / MCP Agentic Control (Claude Code, Codex, Cursor, Antigravity)** · Estimated time: 50 min
+**Track 4 · LLM / MCP Agentic Control (Claude Code · Codex · Cursor · Antigravity)** · Level: Intermediate · Estimated time: 50 min
 
-## Objective
-Connect your AI coding agent (**Claude Code**, **OpenAI Codex CLI**, **Cursor**, or **Antigravity**) to `mcp/workshop_mcp_server.py` and command RobotOS Studio's 3D Drone through a multi-waypoint warehouse inspection mission while enforcing workspace safety limits and updating the `ws28p` TFT display.
+## 1. Why This Matters in Automation
+Modern automation engineers increasingly pair **LLM coding agents** with **deterministic safety-bounded MCP tool servers**. The LLM handles high-level mission planning, natural-language task decomposition, and anomaly explanation, while the Python **MCP Server (`mcp/workshop_mcp_server.py`)** enforces hard physical guardrails (workspace radius, ceiling altitude, E-STOP latch) that the AI can never bypass.
 
-## Step 1 — Register the MCP Server (macOS & Windows)
-Follow [mcp/README.md](../../mcp/README.md) and copy the config template for your agent:
+## 2. System Block Diagram (ASCII)
+```text
++--------------------------------------------------+
+|  AI Agent (Claude Code / Codex / Cursor / AGY)   |
+|  Natural-language mission planning & reasoning   |
++------------------------+-------------------------+
+                         | MCP (JSON-RPC over stdio)
+                         v
++------------------------+-------------------------+
+|  mcp/workshop_mcp_server.py (Safety Guardrails)  |
+|  - Max altitude <= 4.0 m  |  Max radius <= 6.0 m |
+|  - Software E-STOP latch                         |
++-----------+-------------------------+------------+
+            | HTTP /invoke            | HTTP /robotics/cmd & /state
+            v                         v
++-----------------------+   +----------------------+
+| ws28p Board (IMU/TFT) |   | RobotOS Studio 3D Sim|
+|  - TFT mission status |   |  - 3D Drone viewport |
+|  - Speaker chimes     |   |  - Closed-loop flight|
++-----------------------+   +----------------------+
+```
+
+## 3. Agentic Mission Sequence Diagram (ASCII)
+```text
+Engineer          AI Agent (LLM)           workshop_mcp_server.py         studio-host / 3D Drone & ws28p
+   |                    |                            |                                   |
+   |-- "Fly 4-point --->|                            |                                   |
+   |   perimeter"       |-- get_sim_state() -------->|--- GET /robotics/state ---------->|
+   |                    |<-- pose + limits + IMU ----|<-- JSON snapshot -----------------|
+   |                    |                            |                                   |
+   |                    |-- drone_takeoff(1.8) ----->|-- check E-STOP & altitude <= 4m   |
+   |                    |                            |--- fly_to(0,0,1.8) + TFT + beep ->|
+   |                    |<-- {ok: true} -------------|                                   |
+   |                    |                            |                                   |
+   |                    |-- drone_move_to(12,0,8) -->|                                   |
+   |                    |                            |-- [BLOCKED: radius > 6m, z > 4m]  |
+   |                    |<-- ValueError (rejected) --|                                   |
+   |                    |                            |                                   |
+   |                    |-- drone_move_to(2,0,1.8) ->|--- fly_to(2,0,1.8) + TFT -------->|
+   |                    |-- drone_land() ----------->|--- land + TFT "LANDED" ---------->|
+   |<-- Mission report -|                            |                                   |
+```
+
+## 4. Files in This Example
+| File | Purpose |
+| :--- | :--- |
+| `mission_validator.py` | Standalone Python pre-flight waypoint validator & mission executor (`validate_waypoints` enforces `SafetyLimits` before commanding the 3D Drone). |
+| `prompts.md` | Ready-to-paste engineering prompts for **Claude Code**, **Codex**, **Cursor**, and **Antigravity** (Pre-Flight, 4-Corner Perimeter, Safety Guardrail Stress Test). |
+| `../../mcp/workshop_mcp_server.py` | Shared MCP server (`mcp` v1 & v2 compatible) exposing all 12 tools. |
+
+## 5. Step 1 — Register the MCP Server (macOS & Windows)
+Copy the config template for your AI client from [`mcp/README.md`](../../mcp/README.md):
 - **Claude Code:** `mcp/configs/claude_code.json`
 - **Codex CLI:** `mcp/configs/codex.toml`
 - **Cursor:** `mcp/configs/cursor.json`
 - **Antigravity:** `mcp/configs/antigravity.json`
 
-## Quick Run
-
-Auto-detects RobotOS Studio (`:7421`) and falls back to `--demo` automatically if Studio is not running.
+## 6. Step 2 — Run the Local Mission Validator
 
 ### macOS / Linux
 ```bash
 ./run.sh 10
-# Force demo mode:
 ./run.sh 10 --demo
 ```
 
 ### Windows (PowerShell)
 ```powershell
-.un.ps1 10
-# Force demo mode:
-.un.ps1 10 --demo
+.\run.ps1 10
+.\run.ps1 10 --demo
 ```
 
-
-## Step 3 — Prompt Your AI Agent
+## 7. Step 3 — Run the AI Agent Prompts
 Open [`prompts.md`](prompts.md) and run Prompts 1–3 in Claude Code, Codex, Cursor, or Antigravity while watching RobotOS Studio's 3D Drone and your `ws28p` TFT screen.
