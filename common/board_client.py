@@ -95,8 +95,17 @@ class Ws28pBoardClient:
                     if usb:
                         port = usb[0]["name"]
             if port:
-                self.invoke("connect", {"port": port}, timeout=16.0)
-                return True
+                # Retry once so even older studio-host builds (without TimeSync 0x8B)
+                # reliably catch the ~10 s periodic BoardInfo (0x28) frame on non-Wi-Fi boards.
+                for attempt in range(2):
+                    try:
+                        self.invoke("connect", {"port": port}, timeout=16.0)
+                        return True
+                    except Exception:
+                        if attempt == 0:
+                            time.sleep(0.5)
+                            continue
+                        raise
         except Exception:
             pass
         return False
