@@ -131,20 +131,27 @@ class StudioSimClient:
         yaw_deg: Optional[float] = None,
         drone_id: str = "drone-1",
     ) -> dict[str, Any]:
-        """Fly the 3D drone smoothly to (x, y, z_alt) using closed-loop velocity control."""
+        """Fly the 3D drone smoothly to (x, y, z_alt) using Studio v0.2+ native `droneTarget` autopilot."""
         self.drone.x, self.drone.y, self.drone.z = float(x), float(y), max(0.0, float(z))
         if yaw_deg is not None:
             self.drone.yaw_deg = float(yaw_deg)
         if self.demo:
             return {"ok": True, "demo": True, "target": [self.drone.x, self.drone.y, self.drone.z]}
         self._cancel_waypoint()
-        self._wp_thread = threading.Thread(
-            target=self._fly_worker,
-            args=(self.drone.x, self.drone.y, self.drone.z),
-            daemon=True,
+        # Native 60 FPS closed-loop waypoint in RobotOS Studio v0.2+
+        return self.post_scene(
+            {
+                "kind": "drone",
+                "stop": False,
+                "paused": False,
+                "droneTarget": {
+                    "x_m": self.drone.x,
+                    "y_m": self.drone.z,  # Studio Y is altitude
+                    "z_m": self.drone.y,  # Studio Z is forward/back
+                    "yaw_rad": math.radians(self.drone.yaw_deg),
+                },
+            }
         )
-        self._wp_thread.start()
-        return {"ok": True, "flying_to": [self.drone.x, self.drone.y, self.drone.z]}
 
     def drone_velocity(
         self,

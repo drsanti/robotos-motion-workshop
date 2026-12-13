@@ -11,3 +11,6 @@ Thumbs.db
 dist/
 build/
 *.egg-info/
+
+# Offline classroom wheelhouse (USB distribution only)
+wheels/
