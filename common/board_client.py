@@ -50,13 +50,13 @@ class Ws28pBoardClient:
         self._tft_log: list[str] = []
         self._speaker_log: list[str] = []
 
-    def invoke(self, cmd: str, args: Optional[dict] = None) -> dict:
+    def invoke(self, cmd: str, args: Optional[dict] = None, timeout: Optional[float] = None) -> dict:
         if self.demo:
             return {"ok": True, "demo": True, "cmd": cmd, "args": args or {}}
         resp = self._http.post(
             f"{self.host_url}/invoke",
             json={"cmd": cmd, "args": args or {}},
-            timeout=self.timeout,
+            timeout=timeout if timeout is not None else self.timeout,
         )
         resp.raise_for_status()
         data = resp.json()
@@ -82,17 +82,20 @@ class Ws28pBoardClient:
             if st.get("connected"):
                 return True
             port = None
-            probed = self.invoke("probe_boards", {})
-            if isinstance(probed, list) and probed:
-                port = probed[0].get("port")
+            try:
+                probed = self.invoke("probe_boards", {}, timeout=6.0)
+                if isinstance(probed, list) and probed:
+                    port = probed[0].get("port")
+            except Exception:
+                pass
             if not port:
-                ports = self.invoke("list_ports", {})
+                ports = self.invoke("list_ports", {}, timeout=4.0)
                 if isinstance(ports, list):
                     usb = [p for p in ports if p.get("kind") == "usb" and p.get("name")]
                     if usb:
                         port = usb[0]["name"]
             if port:
-                self.invoke("connect", {"port": port})
+                self.invoke("connect", {"port": port}, timeout=16.0)
                 return True
         except Exception:
             pass
