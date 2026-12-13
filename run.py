@@ -53,6 +53,7 @@ EXAMPLES: list[ExampleEntry] = [
     ExampleEntry("10", "Track 4 · LLM / MCP Control", "Drone Mission Validator (MCP Track)", "examples/10-mcp-setup-and-drone-mission/mission_validator.py"),
     ExampleEntry("11", "Track 4 · LLM / MCP Control", "6-DOF Arm 2x2 Palletizer (MCP Track)", "examples/11-mcp-robot-arm-automation/palletizer_logic.py"),
     ExampleEntry("12", "Track 4 · LLM / MCP Control", "Capstone: HIL Safety Cell Supervisor", "examples/12-mcp-capstone-hil-safety-cell/main.py"),
+    ExampleEntry("13", "Track 4 · LLM / MCP Control", "Multi-Board Fleet, Zenoh & MCP TFT", "examples/13-multi-board-fleet-and-mcp-tft/cli.py"),
 ]
 
 
