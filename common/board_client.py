@@ -73,26 +73,38 @@ class Ws28pBoardClient:
         except Exception:
             return False
 
+    def ensure_connected(self) -> bool:
+        """Ensure studio-host is connected to the plugged-in USB board (macOS & Windows)."""
+        if self.demo:
+            return True
+        try:
+            st = self.invoke("backend_status", {})
+            if st.get("connected"):
+                return True
+            port = None
+            probed = self.invoke("probe_boards", {})
+            if isinstance(probed, list) and probed:
+                port = probed[0].get("port")
+            if not port:
+                ports = self.invoke("list_ports", {})
+                if isinstance(ports, list):
+                    usb = [p for p in ports if p.get("kind") == "usb" and p.get("name")]
+                    if usb:
+                        port = usb[0]["name"]
+            if port:
+                self.invoke("connect", {"port": port})
+                return True
+        except Exception:
+            pass
+        return False
+
     def ensure_live_stream(self) -> None:
         """Best-effort: ensure studio-host is connected to the board and pumping IMU/button events."""
         if self.demo:
             return
         try:
-            st = self.invoke("backend_status", {})
-            if not st.get("connected"):
-                port = None
-                probed = self.invoke("probe_boards", {})
-                if isinstance(probed, list) and probed:
-                    port = probed[0].get("port")
-                if not port:
-                    ports = self.invoke("list_ports", {})
-                    if isinstance(ports, list):
-                        usb = [p for p in ports if p.get("kind") == "usb" and p.get("name")]
-                        if usb:
-                            port = usb[0]["name"]
-                if port:
-                    self.invoke("connect", {"port": port})
-            self.invoke("live_scope_start", {})
+            if self.ensure_connected():
+                self.invoke("live_scope_start", {})
         except Exception:
             pass
 
@@ -152,6 +164,15 @@ class Ws28pBoardClient:
 
     # --- Actuators: TFT Display & Speaker ---
 
+    def _invoke_board_cmd(self, cmd: str, args: dict) -> dict:
+        """Invoke a board actuator command, auto-connecting to USB board once if not connected."""
+        try:
+            return self.invoke(cmd, args)
+        except Exception:
+            if self.ensure_connected():
+                return self.invoke(cmd, args)
+            raise
+
     def tft_status(
         self,
         title: str,
@@ -164,22 +185,21 @@ class Ws28pBoardClient:
         if self.demo:
             return {"ok": True, "demo": True, "rendered": summary}
         try:
-            return self.invoke(
+            return self._invoke_board_cmd(
                 "board_tft_text",
                 {"title": title, "lines": lines, "color": color_hex},
             )
-        except Exception:
-            # Graceful fallback when running against firmware without host TFT endpoint
-            return {"ok": True, "simulated": True, "rendered": summary}
+        except Exception as exc:
+            return {"ok": False, "simulated": True, "error": str(exc), "rendered": summary}
 
     def tft_clear(self) -> dict:
         self._tft_log.append("TFT [CLEAR]")
         if self.demo:
             return {"ok": True, "demo": True}
         try:
-            return self.invoke("board_tft_clear", {})
-        except Exception:
-            return {"ok": True, "simulated": True}
+            return self._invoke_board_cmd("board_tft_clear", {})
+        except Exception as exc:
+            return {"ok": False, "simulated": True, "error": str(exc)}
 
     def speaker_beep(
         self,
@@ -193,12 +213,12 @@ class Ws28pBoardClient:
         if self.demo:
             return {"ok": True, "demo": True, "played": entry}
         try:
-            return self.invoke(
+            return self._invoke_board_cmd(
                 "board_speaker_tone",
                 {"freqHz": int(freq_hz), "durationMs": int(duration_ms), "volume": float(volume)},
             )
-        except Exception:
-            return {"ok": True, "simulated": True, "played": entry}
+        except Exception as exc:
+            return {"ok": False, "simulated": True, "error": str(exc), "played": entry}
 
     def speaker_alarm(self, pattern: str = "warn") -> dict:
         """Play a predefined industrial alert pattern: ok | warn | estop."""
