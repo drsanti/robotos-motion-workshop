@@ -20,8 +20,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import platform
+import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent
@@ -51,6 +54,71 @@ EXAMPLES: list[ExampleEntry] = [
     ExampleEntry("11", "Track 4 · LLM / MCP Control", "6-DOF Arm 2x2 Palletizer (MCP Track)", "examples/11-mcp-robot-arm-automation/palletizer_logic.py"),
     ExampleEntry("12", "Track 4 · LLM / MCP Control", "Capstone: HIL Safety Cell Supervisor", "examples/12-mcp-capstone-hil-safety-cell/main.py"),
 ]
+
+
+def find_studio_host_binary() -> Path | None:
+    """Locate an installed studio-host binary on Windows, macOS, or Linux."""
+    candidates: list[Path] = []
+    if platform.system() == "Windows":
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        prog_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+        prog_x86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+        if local_app:
+            candidates.append(Path(local_app) / "RobotOS Studio" / "studio-host.exe")
+        candidates.append(Path(prog_files) / "RobotOS Studio" / "studio-host.exe")
+        candidates.append(Path(prog_x86) / "RobotOS Studio" / "studio-host.exe")
+        which = shutil.which("studio-host.exe") or shutil.which("studio-host")
+        if which:
+            candidates.append(Path(which))
+    elif platform.system() == "Darwin":
+        candidates.append(Path("/Applications/RobotOS Studio.app/Contents/MacOS/studio-host"))
+        candidates.append(Path.home() / "Applications" / "RobotOS Studio.app" / "Contents" / "MacOS" / "studio-host")
+        which = shutil.which("studio-host")
+        if which:
+            candidates.append(Path(which))
+    else:
+        which = shutil.which("studio-host")
+        if which:
+            candidates.append(Path(which))
+
+    for p in candidates:
+        if p.is_file():
+            return p
+    return None
+
+
+def try_autostart_studio_host(host_url: str = DEFAULT_HOST) -> bool:
+    """If studio-host is installed locally, start it detached and wait up to 3s for /health."""
+    if not host_url.startswith(("http://127.0.0.1", "http://localhost")):
+        return False
+    bin_path = find_studio_host_binary()
+    if bin_path is None:
+        return False
+    print(f"[launcher] Auto-starting installed studio-host: {bin_path}")
+    try:
+        kwargs: dict = {
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+            "cwd": str(bin_path.parent),
+        }
+        if platform.system() == "Windows":
+            # CREATE_NO_WINDOW | DETACHED_PROCESS
+            kwargs["creationflags"] = 0x08000000 | 0x00000008
+        else:
+            kwargs["start_new_session"] = True
+        subprocess.Popen([str(bin_path)], **kwargs)
+    except Exception as exc:
+        print(f"[launcher] Could not auto-start studio-host: {exc}")
+        return False
+
+    deadline = time.monotonic() + 3.5
+    while time.monotonic() < deadline:
+        if is_studio_host_reachable(host_url):
+            print("[launcher] studio-host is now online on :7421!")
+            return True
+        time.sleep(0.25)
+    return False
 
 
 def is_studio_host_reachable(host_url: str = DEFAULT_HOST) -> bool:
@@ -102,6 +170,8 @@ def launch_target(target: str, extra_args: list[str]) -> int:
     pass_args = [a for a in extra_args if a != "--live"]
 
     host_online = is_studio_host_reachable()
+    if not host_online and not force_demo:
+        host_online = try_autostart_studio_host()
     if not force_demo and not force_live and not host_online:
         print(f"[launcher] RobotOS Studio ({DEFAULT_HOST}) not detected -> auto-enabling --demo mode.")
         print("[launcher] Note: In --demo mode nothing is sent to the physical ws28p TFT/speaker.")
