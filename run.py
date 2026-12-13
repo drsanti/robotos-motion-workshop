@@ -57,29 +57,32 @@ EXAMPLES: list[ExampleEntry] = [
 
 
 def find_studio_host_binary() -> Path | None:
-    """Locate an installed studio-host binary on Windows, macOS, or Linux."""
+    """Locate an installed robotos-host (v0.2+) or studio-host (v0.1) binary on Windows, macOS, or Linux."""
     candidates: list[Path] = []
     if platform.system() == "Windows":
         local_app = os.environ.get("LOCALAPPDATA", "")
         prog_files = os.environ.get("ProgramFiles", r"C:\Program Files")
         prog_x86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
-        if local_app:
-            candidates.append(Path(local_app) / "RobotOS Studio" / "studio-host.exe")
-        candidates.append(Path(prog_files) / "RobotOS Studio" / "studio-host.exe")
-        candidates.append(Path(prog_x86) / "RobotOS Studio" / "studio-host.exe")
-        which = shutil.which("studio-host.exe") or shutil.which("studio-host")
-        if which:
-            candidates.append(Path(which))
+        for name in ("robotos-host.exe", "studio-host.exe"):
+            if local_app:
+                candidates.append(Path(local_app) / "RobotOS Studio" / name)
+            candidates.append(Path(prog_files) / "RobotOS Studio" / name)
+            candidates.append(Path(prog_x86) / "RobotOS Studio" / name)
+            which = shutil.which(name)
+            if which:
+                candidates.append(Path(which))
     elif platform.system() == "Darwin":
-        candidates.append(Path("/Applications/RobotOS Studio.app/Contents/MacOS/studio-host"))
-        candidates.append(Path.home() / "Applications" / "RobotOS Studio.app" / "Contents" / "MacOS" / "studio-host")
-        which = shutil.which("studio-host")
-        if which:
-            candidates.append(Path(which))
+        for name in ("robotos-host", "studio-host"):
+            candidates.append(Path("/Applications/RobotOS Studio.app/Contents/MacOS") / name)
+            candidates.append(Path.home() / "Applications" / "RobotOS Studio.app" / "Contents" / "MacOS" / name)
+            which = shutil.which(name)
+            if which:
+                candidates.append(Path(which))
     else:
-        which = shutil.which("studio-host")
-        if which:
-            candidates.append(Path(which))
+        for name in ("robotos-host", "studio-host"):
+            which = shutil.which(name)
+            if which:
+                candidates.append(Path(which))
 
     for p in candidates:
         if p.is_file():
