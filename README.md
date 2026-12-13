@@ -3,8 +3,8 @@
 Ready-to-run Python CLI, PySide6 Desktop GUI, 3D Robotics Simulation, and LLM/MCP Agentic Control examples for automation engineers on **macOS** and **Windows**.
 
 - **Target Hardware:** `ws28p` ESP32-S3 IMU board (**6-axis IMU**, **2 physical buttons**, **TFT display**, **speaker**)
-- **3D Simulation:** RobotOS Studio **3D Drone** & **6-DOF Robot Arm** (`studio-host :7421`)
-- **AI Agents (MCP):** **Claude Code**, **OpenAI Codex CLI**, **Cursor**, and **Antigravity**
+- **3D Simulation & Host:** RobotOS Studio **3D Drone** & **6-DOF Robot Arm** (`robotos-host :7421`, `v0.2.0+`, firmware `v0.4.1-rc2+`)
+- **AI Agents (MCP):** **Claude Code**, **OpenAI Codex CLI**, **Cursor**, and **Antigravity** (supports drone/arm control plus `boards_list`, `board_tft_draw`, `board_tft_clear`, and `board_tft_status`)
 - **Auto-Demo Support:** Every example auto-detects RobotOS Studio on `:7421` and seamlessly falls back to `--demo` (synthetic 50 Hz IMU + Button 1/2) when hardware or Studio is not running.
 
 ---
@@ -77,6 +77,13 @@ Every project cleanly separates **logic/control** (`logic.py` / `controller.py` 
 | **10** | [examples/10-mcp-setup-and-drone-mission](examples/10-mcp-setup-and-drone-mission/README.md) | `./run.sh 10` / `.\run.ps1 10` | MCP server setup + safe 4-point Drone inspection mission |
 | **11** | [examples/11-mcp-robot-arm-automation](examples/11-mcp-robot-arm-automation/README.md) | `./run.sh 11` / `.\run.ps1 11` | Agentic 6-DOF Robot Arm pick-and-place & 2×2 palletizing |
 | **12** | [examples/12-mcp-capstone-hil-safety-cell](examples/12-mcp-capstone-hil-safety-cell/README.md) | `./run.sh 12` / `.\run.ps1 12` | Capstone HIL Safety Cell: IMU watchdog, BTN 1 start, BTN 2 E-STOP |
+
+---
+
+## v0.2.0 + Firmware `v0.4.1-rc2` Highlights
+- **Official Python SDK (`robotos-studio/sdk/python`):** `pip install -e ../robotos-studio/sdk/python` provides `TftCanvas(fullscreen=True/False)`, interactive `TouchButton` callbacks, `draw_image_file()` (`DRAW_BLIT` RGB565), multi-board sessions, and Zenoh bridge controls.
+- **Full-Screen `320×240` TFT & Two-Way Double-Tap (`mode = 3`):** Host widgets and RGB565 images can take over the full screen with transparent text, and double-tapping the board touchscreen toggles instantaneously between the Firmware UI and the saved PSRAM Host snapshot.
+- **Offline Classroom Install:** Run `./setup-offline.sh --export` / `.\setup-offline.ps1 -Export` once with internet, then `--install` offline on student laptops.
 
 ---
 

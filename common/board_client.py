@@ -213,6 +213,32 @@ class Ws28pBoardClient:
         except Exception as exc:
             return {"ok": False, "simulated": True, "error": str(exc)}
 
+    def tft_draw(
+        self,
+        ops: list[dict],
+        *,
+        fullscreen: bool = False,
+        mode: int | None = None,
+        port: str | None = None,
+    ) -> dict:
+        """Send batched DrawOp primitives (fill_rect, text, circle, line, blit) to the TFT.
+
+        Requires `robotos-host` v0.2+ and `robotos-fw` v0.4.1-rc2+ for `fullscreen=True` (`mode=3`,
+        double-tap touchscreen to toggle back/forth with PSRAM snapshot).
+        """
+        self._tft_log.append(f"TFT [DRAW {len(ops)} ops fullscreen={fullscreen}]")
+        if self.demo:
+            return {"ok": True, "demo": True, "ops": len(ops)}
+        payload: dict = {"ops": list(ops), "fullscreen": bool(fullscreen), "canvasLocal": not fullscreen}
+        if mode is not None:
+            payload["mode"] = int(mode)
+        if port:
+            payload["port"] = port
+        try:
+            return self._invoke_board_cmd("board_tft_draw", payload)
+        except Exception as exc:
+            return {"ok": False, "simulated": True, "error": str(exc)}
+
     def speaker_beep(
         self,
         freq_hz: int = 880,
