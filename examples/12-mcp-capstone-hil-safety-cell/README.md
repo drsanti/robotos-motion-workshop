@@ -8,7 +8,7 @@ In real robotic workcells, **safety is never delegated solely to an AI agent or 
 ## 2. System Block Diagram (ASCII)
 ```text
 +---------------------------+          +-----------------------------------------+
-|   AI Agent (Claude/Codex/ |   MCP    |      mcp/workshop_mcp_server.py         |
+|   AI Agent (Claude/Codex/ |   MCP    |  RobotOS Studio Built-in 3D Scene MCP   |
 |   Cursor/Antigravity)     | -------> |  Drone + Arm tools + E-STOP interlock   |
 +---------------------------+          +--------------------+--------------------+
                                                             |

@@ -25,7 +25,7 @@ def main() -> int:
     py_ok = sys.version_info >= (3, 10)
     all_ok &= check("Python >= 3.10", py_ok, sys.version.split()[0])
 
-    for pkg in ("numpy", "requests", "websocket", "serial", "rich", "PySide6", "pyqtgraph", "mcp"):
+    for pkg in ("numpy", "requests", "websocket", "serial", "rich", "PySide6", "pyqtgraph"):
         try:
             importlib.import_module(pkg)
             check(f"Package: {pkg}", True, "installed")

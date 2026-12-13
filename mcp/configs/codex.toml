@@ -1,19 +1,10 @@
-# Copy ONLY the block for your OS into ~/.codex/config.toml
+# Copy into ~/.codex/config.toml (Option A is recommended when RobotOS Studio is open)
 
-# --- macOS / Linux ---
-[mcp_servers.robotos_workshop]
-command = "/ABS/PATH/TO/robotos-motion-workshop/.venv/bin/python"
-args = ["/ABS/PATH/TO/robotos-motion-workshop/mcp/workshop_mcp_server.py"]
+# Option A: HTTP Streamable (Built-in RobotOS Studio MCP)
+[mcp_servers.robotos_studio]
+url = "http://127.0.0.1:7421/robotos/mcp"
 
-[mcp_servers.robotos_workshop.env]
-ROBOTOS_HOST_URL = "http://127.0.0.1:7421"
-ROBOTOS_DEMO = "0"
-
-# --- Windows (comment out macOS block above and uncomment below) ---
-# [mcp_servers.robotos_workshop]
-# command = "C:\\ABS\\PATH\\TO\\robotos-motion-workshop\\.venv\\Scripts\\python.exe"
-# args = ["C:\\ABS\\PATH\\TO\\robotos-motion-workshop\\mcp\\workshop_mcp_server.py"]
-#
-# [mcp_servers.robotos_workshop.env]
-# ROBOTOS_HOST_URL = "http://127.0.0.1:7421"
-# ROBOTOS_DEMO = "0"
+# Option B: STDIO (uncomment if launching studio-host directly; replace with full path if needed)
+# [mcp_servers.robotos_studio]
+# command = "studio-host"
+# args = ["--mcp"]

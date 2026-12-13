@@ -11,5 +11,4 @@ dependencies = [
     "PySide6-Essentials>=6.7.0",
     "pyqtgraph>=0.13.7",
     "rich>=13.7.0",
-    "mcp>=1.2.0",
 ]

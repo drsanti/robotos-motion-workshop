@@ -3,7 +3,7 @@
 **Track 4 · LLM / MCP Agentic Control (Claude Code · Codex · Cursor · Antigravity)** · Level: Intermediate · Estimated time: 50 min
 
 ## 1. Why This Matters in Automation
-Modern automation engineers increasingly pair **LLM coding agents** with **deterministic safety-bounded MCP tool servers**. The LLM handles high-level mission planning, natural-language task decomposition, and anomaly explanation, while the Python **MCP Server (`mcp/workshop_mcp_server.py`)** enforces hard physical guardrails (workspace radius, ceiling altitude, E-STOP latch) that the AI can never bypass.
+Modern automation engineers increasingly pair **LLM coding agents** with **deterministic safety-bounded MCP tool servers**. The LLM handles high-level mission planning, natural-language task decomposition, and anomaly explanation, while **RobotOS Studio's Built-in 3D Scene MCP Server** (`http://127.0.0.1:7421/robotos/mcp`) enforces hard physical guardrails (workspace radius, ceiling altitude, Read-Only Safe Mode, and E-STOP latch) that the AI can never bypass.
 
 ## 2. System Block Diagram (ASCII)
 ```text
@@ -11,12 +11,12 @@ Modern automation engineers increasingly pair **LLM coding agents** with **deter
 |  AI Agent (Claude Code / Codex / Cursor / AGY)   |
 |  Natural-language mission planning & reasoning   |
 +------------------------+-------------------------+
-                         | MCP (JSON-RPC over stdio)
+                         | MCP (HTTP :7421/robotos/mcp or stdio)
                          v
 +------------------------+-------------------------+
-|  mcp/workshop_mcp_server.py (Safety Guardrails)  |
+|  RobotOS Studio Built-in MCP (Safety Guardrails) |
 |  - Max altitude <= 4.0 m  |  Max radius <= 6.0 m |
-|  - Software E-STOP latch                         |
+|  - Read-Only Safe Mode & E-STOP latch            |
 +-----------+-------------------------+------------+
             | HTTP /invoke            | HTTP /robotics/cmd & /state
             v                         v
@@ -29,7 +29,7 @@ Modern automation engineers increasingly pair **LLM coding agents** with **deter
 
 ## 3. Agentic Mission Sequence Diagram (ASCII)
 ```text
-Engineer          AI Agent (LLM)           workshop_mcp_server.py         studio-host / 3D Drone & ws28p
+Engineer          AI Agent (LLM)       RobotOS Studio Built-in MCP        3D Drone & ws28p Board
    |                    |                            |                                   |
    |-- "Fly 4-point --->|                            |                                   |
    |   perimeter"       |-- get_sim_state() -------->|--- GET /robotics/state ---------->|
@@ -53,7 +53,7 @@ Engineer          AI Agent (LLM)           workshop_mcp_server.py         studio
 | :--- | :--- |
 | `mission_validator.py` | Standalone Python pre-flight waypoint validator & mission executor (`validate_waypoints` enforces `SafetyLimits` before commanding the 3D Drone). |
 | `prompts.md` | Ready-to-paste engineering prompts for **Claude Code**, **Codex**, **Cursor**, and **Antigravity** (Pre-Flight, 4-Corner Perimeter, Safety Guardrail Stress Test). |
-| `../../mcp/workshop_mcp_server.py` | Shared MCP server (`mcp` v1 & v2 compatible) exposing all 12 tools. |
+| `../../mcp/README.md` | Built-in RobotOS Studio MCP setup (`http://127.0.0.1:7421/robotos/mcp`, 17 tools). |
 
 ## 5. Step 1 — Register the MCP Server (macOS & Windows)
 Copy the config template for your AI client from [`mcp/README.md`](../../mcp/README.md):

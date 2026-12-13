@@ -1,20 +1,7 @@
 {
   "mcpServers": {
-    "robotos-workshop": {
-      "command": "/ABS/PATH/TO/robotos-motion-workshop/.venv/bin/python",
-      "args": [
-        "/ABS/PATH/TO/robotos-motion-workshop/mcp/workshop_mcp_server.py"
-      ],
-      "env": {
-        "ROBOTOS_HOST_URL": "http://127.0.0.1:7421",
-        "ROBOTOS_DEMO": "0"
-      }
+    "robotos-studio": {
+      "url": "http://127.0.0.1:7421/robotos/mcp"
     }
-  },
-  "_windows_example": {
-    "command": "C:\\ABS\\PATH\\TO\\robotos-motion-workshop\\.venv\\Scripts\\python.exe",
-    "args": [
-      "C:\\ABS\\PATH\\TO\\robotos-motion-workshop\\mcp\\workshop_mcp_server.py"
-    ]
   }
 }

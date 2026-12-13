@@ -40,7 +40,7 @@ Controller / AI Agent          StudioSimClient / MCP           RobotOS Studio 3D
 ## 4. Engineering Concepts
 - **Approach / Retreat Clearance (`+0.18 m` Z offset):** Industrial pick-and-place never moves diagonally across a workcell at table height; it always approaches vertically from above, descends, grasps, retracts vertically, transits, and descends to place.
 - **Parametric Grid Generation (`generate_pallet_slots`):** Computes `(origin_x + r * pitch_m, origin_y + c * pitch_m, z_place)` for any `rows × cols` pattern.
-- **Reach & Joint Guardrails:** Both `StudioSimClient` and `workshop_mcp_server.py` enforce joint limits (`±135°`) and end-effector reach bounds before sending commands.
+- **Reach & Joint Guardrails:** Both `StudioSimClient` and RobotOS Studio's **Built-in 3D Scene MCP** enforce joint limits (`±135°`) and end-effector reach bounds before sending commands.
 
 ## 5. Quick Run (macOS & Windows)
 Open **RobotOS Studio** → **Robotics** workspace → **Robot Arm** scene, then run:

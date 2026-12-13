@@ -24,7 +24,6 @@ cd robotos-motion-workshop
 ./run.sh 4          # Example 04: Real-Time IMU Oscilloscope
 ./run.sh 7          # Example 07: 3D Drone Flight Console
 ./run.sh doctor     # Pre-flight hardware & environment check
-./run.sh mcp        # Start MCP server for Claude Code / Codex / Cursor / Antigravity
 ```
 
 ### Windows (PowerShell)
@@ -40,7 +39,6 @@ cd robotos-motion-workshop
 .\run.ps1 4         # Example 04: Real-Time IMU Oscilloscope
 .\run.ps1 7         # Example 07: 3D Drone Flight Console
 .\run.ps1 doctor    # Pre-flight hardware & environment check
-.\run.ps1 mcp       # Start MCP server
 ```
 
 > Pass `--demo` to force synthetic demo mode (`./run.sh 7 --demo`), or `--live` to require a live RobotOS Studio connection.
@@ -89,7 +87,7 @@ robotos-motion-workshop/
 ├── setup.sh / setup.ps1        # One-command macOS & Windows virtualenv setup
 ├── doctor.py                   # Environment, Python & studio-host pre-flight checker
 ├── common/                     # Shared ws28p client, 3D sim client, DSP & domain models
-├── mcp/                        # Python FastMCP server + Claude/Codex/Cursor/Antigravity configs
+├── mcp/                        # Built-in RobotOS Studio MCP configs (Claude/Codex/Cursor/Antigravity)
 ├── docs/SETUP-MACOS-WINDOWS.md # Detailed macOS & Windows installation guide
 └── examples/01..12/            # 12 ready-to-run multi-file projects (UI + logic separated)
 ```

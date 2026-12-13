@@ -7,14 +7,12 @@ Usage (macOS / Linux):
   ./run.sh 7 --demo         # Force synthetic demo mode
   ./run.sh 7 --live         # Force live RobotOS Studio connection
   ./run.sh doctor           # Run environment & hardware diagnostics
-  ./run.sh mcp              # Start the MCP server (Claude Code, Codex, Cursor, Antigravity)
 
 Usage (Windows PowerShell):
   .\\run.ps1
   .\\run.ps1 4
   .\\run.ps1 7 --demo
   .\\run.ps1 doctor
-  .\\run.ps1 mcp
 """
 
 from __future__ import annotations
@@ -79,7 +77,6 @@ def print_menu(host_online: bool) -> None:
         print(f"    [{ex.num}] {ex.title}")
     print("\n  Utilities")
     print("    [doctor] Run environment & hardware pre-flight check")
-    print("    [mcp]    Start Workshop MCP Server (stdio)")
     print("    [q]      Quit\n")
 
 
@@ -108,12 +105,14 @@ def launch_target(target: str, extra_args: list[str]) -> int:
         print("[launcher] Warning: --live forced, but http://127.0.0.1:7421 is not responding.")
 
     if key == "mcp":
-        print("[launcher] Starting RobotOS Workshop MCP Server (stdio)...")
-        return subprocess.call([sys.executable, str(ROOT / "mcp" / "workshop_mcp_server.py"), *pass_args])
+        print("[launcher] Python MCP server has been replaced by RobotOS Studio's Built-in 3D Scene MCP Server.")
+        print("[launcher] Enable it in RobotOS Studio (Menu -> Built-in MCP Server):")
+        print("           http://127.0.0.1:7421/robotos/mcp")
+        return 0
 
     ex = find_example(key)
     if ex is None:
-        print(f"[launcher] Unknown target '{target}'. Use 1..12, 'doctor', 'mcp', or '--list'.")
+        print(f"[launcher] Unknown target '{target}'. Use 1..12, 'doctor', or '--list'.")
         return 2
 
     # For Example 02 (subcommand CLI), supply a sensible default status card if user didn't specify a subcommand
@@ -140,7 +139,7 @@ def main() -> None:
     while True:
         print_menu(is_studio_host_reachable())
         try:
-            choice = input("Select example [01-12, doctor, mcp, q]: ").strip()
+            choice = input("Select example [01-12, doctor, q]: ").strip()
         except (EOFError, KeyboardInterrupt):
             print()
             break

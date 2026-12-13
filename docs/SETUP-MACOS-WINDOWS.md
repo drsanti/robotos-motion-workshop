@@ -58,7 +58,7 @@ python doctor.py
 
 `python doctor.py` checks:
 - Python version (3.10+)
-- `PySide6`, `pyqtgraph`, `numpy`, `requests`, `websocket-client`, `rich`, `mcp`
+- `PySide6`, `pyqtgraph`, `numpy`, `requests`, `websocket-client`, `rich`
 - `studio-host` health (`http://127.0.0.1:7421/health`)
 - Connected `ws28p` board on USB (`list_ports`)
 - 3D Robotics bridge (`/state`)
