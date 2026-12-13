@@ -56,11 +56,15 @@ EXAMPLES: list[ExampleEntry] = [
 def is_studio_host_reachable(host_url: str = DEFAULT_HOST) -> bool:
     """Check if RobotOS Studio's local studio-host (:7421) is alive (bypassing system proxies)."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    try:
-        with opener.open(f"{host_url.rstrip('/')}/health", timeout=0.6) as resp:
-            return resp.status == 200
-    except Exception:
-        return False
+    url = f"{host_url.rstrip('/')}/health"
+    for _ in range(2):
+        try:
+            with opener.open(url, timeout=1.5) as resp:
+                if resp.status == 200:
+                    return True
+        except Exception:
+            pass
+    return False
 
 
 def print_menu(host_online: bool) -> None:
@@ -99,7 +103,9 @@ def launch_target(target: str, extra_args: list[str]) -> int:
 
     host_online = is_studio_host_reachable()
     if not force_demo and not force_live and not host_online:
-        print("[launcher] RobotOS Studio (:7421) not detected -> auto-enabling --demo mode.")
+        print(f"[launcher] RobotOS Studio ({DEFAULT_HOST}) not detected -> auto-enabling --demo mode.")
+        print("[launcher] Note: In --demo mode nothing is sent to the physical ws28p TFT/speaker.")
+        print("[launcher] To run LIVE: open RobotOS Studio first, then re-run (or run `doctor` to diagnose).")
         pass_args = ["--demo", *pass_args]
     elif force_live and not host_online:
         print("[launcher] Warning: --live forced, but http://127.0.0.1:7421 is not responding.")
